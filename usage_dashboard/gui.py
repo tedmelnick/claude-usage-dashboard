@@ -1489,6 +1489,15 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
         if sub:
             tk.Label(wrap, text=sub, font=f_small, fg=MUTED, bg=BG, wraplength=380,
                      justify="left").pack(anchor="w", pady=(2, 0))
+        pic = eggs.skeeball_picture(folder)
+        if pic is not None:
+            try:
+                img = tk.PhotoImage(file=str(pic))
+                lbl = tk.Label(wrap, image=img, bg=BG, bd=0)
+                lbl.image = img                      # keep a reference or Tk drops it
+                lbl.pack(anchor="w", pady=(8, 0))
+            except Exception:
+                pass                                 # a bad picture should not break the board
         if rows:
             info_rows(wrap, rows)
             tk.Label(wrap, text=foot, font=f_small, fg=MUTED, bg=BG, wraplength=380,

@@ -510,3 +510,14 @@ def test_typing_the_scoreboard_word_opens_it_and_counts_as_found(fake_tk):
     for k in eggs.SKEE_SEQUENCE:
         key(root, k)
     assert "Scoreboard" in label_texts()
+
+
+def test_scoreboard_shows_the_personal_picture_when_there_is_one(fake_tk, tmp_path):
+    from usage_dashboard import eggs
+    (tmp_path / "skeeball_custom.png").write_bytes(b"not really a picture")
+    root = start()
+    pump(root)
+    for k in eggs.SKEE_SEQUENCE:
+        key(root, k)
+    assert "Scoreboard" in label_texts()
+    assert any(getattr(w, "image", None) is not None for w in Widget.instances)

@@ -369,5 +369,12 @@ def test_scoreboard_uses_the_personal_file_else_the_example(tmp_path):
     assert eggs.skeeball_rows(eggs.skeeball_data(tmp_path)) == ("Mine", "", [("Z", "9")], "Best game.")
 
 
+def test_scoreboard_picture_only_when_the_file_exists(tmp_path):
+    assert eggs.skeeball_picture(tmp_path) is None
+    (tmp_path / "skeeball_custom.png").write_bytes(b"x")
+    assert eggs.skeeball_picture(tmp_path) == tmp_path / "skeeball_custom.png"
+    assert eggs.skeeball_picture(None) is None
+
+
 def test_scoreboard_trigger_is_registered():
     assert eggs.SKEE_SEQUENCE and "skee" in eggs.ALL_IDS

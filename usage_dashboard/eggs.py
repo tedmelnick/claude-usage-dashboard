@@ -434,6 +434,16 @@ def skeeball_data(folder):
     return mine if mine.get("rollers") else _load("skeeball.example.json", {})
 
 
+def skeeball_picture(folder):
+    """The scoreboard's picture: skeeball_custom.png next to config.json (git ignores it).
+    None when there is no such file."""
+    try:
+        p = Path(folder) / "skeeball_custom.png"
+        return p if p.is_file() else None
+    except (OSError, TypeError, ValueError):
+        return None
+
+
 def skeeball_rows(data):
     """(title, subtitle, rows, note) for the scoreboard; rows are (roller, best game) with
     the best score first. Anything unreadable in the data is skipped, never an error."""
