@@ -39,11 +39,13 @@ _KEYS = "LlE0F0cBTzAER15XNw4QCw9BRzAKBRtRTUUpSAsRVklQJxoGDxEPQUc4ABQBUU1FN0QKDQB
 NUMBERS = unscramble(_NUMBERS)     # [id, value, "hit" | "seq", step]
 DATE_RULES = unscramble(_DATES)
 KEY_SEQUENCE = unscramble(_KEYS)
+_SKEE = "LlESRUkPBkdYRxdXX0MCR3A="
+SKEE_SEQUENCE = unscramble(_SKEE)  # typed to open the scoreboard
 
 # Everything there is to find; the developer panel counts these.
 ALL_IDS = (["konami", "dev", "hover", "empty", "streak", "stats", "season"]
            + [n[0] for n in NUMBERS]
-           + ["f13", "night", "pi", "may4", "leap", "nye", "ny", "t911", "bday", "game"])
+           + ["f13", "night", "pi", "may4", "leap", "nye", "ny", "t911", "bday", "game", "skee"])
 
 BARS = ("session", "weekly_all")   # the numbers only count on these two bars
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -421,3 +423,28 @@ def commit_hash(app_dir):
         return head[:7]
     except OSError:
         return ""
+
+
+# ---- the scoreboard ----
+
+def skeeball_data(folder):
+    """The scoreboard's data: skeeball_custom.json next to config.json (git ignores it),
+    or the plain example in usage_dashboard/data/ when there is none."""
+    mine = load_custom(folder, "skeeball_custom.json")
+    return mine if mine.get("rollers") else _load("skeeball.example.json", {})
+
+
+def skeeball_rows(data):
+    """(title, subtitle, rows, note) for the scoreboard; rows are (roller, best game) with
+    the best score first. Anything unreadable in the data is skipped, never an error."""
+    data = data if isinstance(data, dict) else {}
+    rows = []
+    rollers = data.get("rollers")
+    for r in rollers if isinstance(rollers, list) else []:
+        try:
+            rows.append((str(r["name"]), int(r["best"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    rows.sort(key=lambda x: (-x[1], x[0].lower()))
+    return (str(data.get("title") or "Scoreboard"), str(data.get("subtitle") or ""),
+            [(name, str(best)) for name, best in rows], str(data.get("note") or "Best game."))

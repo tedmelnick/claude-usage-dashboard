@@ -501,3 +501,12 @@ def test_spooky_labels_only_on_the_right_day(fake_tk):
     root = start(argv=["--egg-date=2026-11-14T12:00:00"])
     pump(root)
     assert not any(str(t).startswith("Doom") for t in label_texts())
+
+
+def test_typing_the_scoreboard_word_opens_it_and_counts_as_found(fake_tk):
+    from usage_dashboard import eggs
+    root = start()
+    pump(root)
+    for k in eggs.SKEE_SEQUENCE:
+        key(root, k)
+    assert "Scoreboard" in label_texts()

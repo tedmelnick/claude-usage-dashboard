@@ -1,0 +1,19 @@
+{
+  "title": "Scoreboard",
+  "subtitle": "Example roster. Put your own in skeeball_custom.json next to config.json.",
+  "note": "Best game this season.",
+  "rollers": [
+    {
+      "name": "Roller A",
+      "best": 412
+    },
+    {
+      "name": "Roller B",
+      "best": 388
+    },
+    {
+      "name": "Roller C",
+      "best": 355
+    }
+  ]
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.5
+Other
+- A few more small surprises. Turn them all off with `extras` set to `false` in `config.json`.
+
 ## 2.4.4
 Fixes
 - Changed how the dashboard renews Claude Code's sign-in (only with `auto_refresh_token` on), to stop the "rate limited (429)" error: the request now includes the sign-in's scopes, as Claude Code's does, and names this app in its User-Agent.

@@ -1272,6 +1272,7 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
     arcade = {"until": 0.0}
     konami = eggs.SequenceMatcher(eggs.KEY_SEQUENCE)
     typed = eggs.SequenceMatcher(list("stats"))
+    typed_board = eggs.SequenceMatcher(eggs.SKEE_SEQUENCE)
     title_clicks = eggs.ClickCounter(5)
     version_clicks = eggs.ClickCounter(7)
 
@@ -1477,6 +1478,26 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
                      fg=MUTED, bg=BG).pack(anchor="w", pady=(8, 0))
         mkbtn(wrap, "Close", close_dialog).pack(anchor="e", pady=(14, 0))
 
+    def open_board():
+        made = make_dialog("Scoreboard")
+        if made is None:
+            return
+        _win, wrap = made
+        found("skee")
+        title, sub, rows, foot = eggs.skeeball_rows(eggs.skeeball_data(folder))
+        tk.Label(wrap, text=title, font=f_title, fg=TEXT, bg=BG).pack(anchor="w")
+        if sub:
+            tk.Label(wrap, text=sub, font=f_small, fg=MUTED, bg=BG, wraplength=380,
+                     justify="left").pack(anchor="w", pady=(2, 0))
+        if rows:
+            info_rows(wrap, rows)
+            tk.Label(wrap, text=foot, font=f_small, fg=MUTED, bg=BG, wraplength=380,
+                     justify="left").pack(anchor="w", pady=(10, 0))
+        else:
+            tk.Label(wrap, text="No rollers yet.", font=f_small, fg=MUTED, bg=BG).pack(
+                anchor="w", pady=(8, 0))
+        mkbtn(wrap, "Close", close_dialog).pack(anchor="e", pady=(14, 0))
+
     def ver_clicked():
         if extras_on() and version_clicks.hit() and dlg["reveal"] is not None:
             dlg["reveal"]()
@@ -1492,6 +1513,8 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
                 stop_arcade() if arcade_on() else start_arcade()
             if typed.feed(e.keysym):
                 open_stats()
+            if typed_board.feed(e.keysym):
+                open_board()
         except Exception:
             pass
 

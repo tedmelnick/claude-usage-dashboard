@@ -345,3 +345,29 @@ def test_commit_hash_reads_git_files(tmp_path):
     assert eggs.commit_hash(tmp_path) == "1234567"
     (git / "HEAD").write_text("fedcba9876\n")
     assert eggs.commit_hash(tmp_path) == "fedcba9"
+
+
+# ---- the scoreboard ----
+
+def test_scoreboard_rows_sort_best_first_and_skip_bad_entries():
+    title, sub, rows, note = eggs.skeeball_rows({
+        "title": "T", "subtitle": "S", "note": "N",
+        "rollers": [{"name": "b", "best": 300}, {"name": "A", "best": "350"},
+                    {"name": "c"}, {"best": 1}, {"name": "d", "best": "x"}, {"name": "e", "best": 300}]})
+    assert (title, sub, note) == ("T", "S", "N")
+    assert rows == [("A", "350"), ("b", "300"), ("e", "300")]
+
+
+def test_scoreboard_copes_with_nothing():
+    assert eggs.skeeball_rows(None)[2] == [] and eggs.skeeball_rows({"rollers": 5})[2] == []
+    assert eggs.skeeball_rows({})[0] == "Scoreboard"
+
+
+def test_scoreboard_uses_the_personal_file_else_the_example(tmp_path):
+    assert eggs.skeeball_rows(eggs.skeeball_data(tmp_path))[2]          # the example has rollers
+    (tmp_path / "skeeball_custom.json").write_text('{"title": "Mine", "rollers": [{"name": "Z", "best": 9}]}')
+    assert eggs.skeeball_rows(eggs.skeeball_data(tmp_path)) == ("Mine", "", [("Z", "9")], "Best game.")
+
+
+def test_scoreboard_trigger_is_registered():
+    assert eggs.SKEE_SEQUENCE and "skee" in eggs.ALL_IDS
