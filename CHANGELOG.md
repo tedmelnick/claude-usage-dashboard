@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.0
+Features
+- When your pace would use up a limit before it resets, the line under the bar now also says how early: "pace hits 100% in about 30m (2h 30m early)".
+
 ## 2.4.5
 Other
 - A few more small surprises. Turn them all off with `extras` set to `false` in `config.json`.
