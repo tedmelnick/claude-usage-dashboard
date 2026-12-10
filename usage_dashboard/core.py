@@ -44,21 +44,6 @@ def fmt_secs(seconds):
     return f"{s}s" if s < 60 else fmt_dur(s / 60)
 
 
-def fmt_countdown(seconds):
-    """Seconds -> a live countdown: '2h 37m 14s', '3d 12h 05m', '4m 09s', '45s'."""
-    s = int(max(0, seconds))
-    d, rem = divmod(s, 86400)
-    h, rem = divmod(rem, 3600)
-    m, sec = divmod(rem, 60)
-    if d:
-        return f"{d}d {h}h {m:02d}m"
-    if h:
-        return f"{h}h {m:02d}m {sec:02d}s"
-    if m:
-        return f"{m}m {sec:02d}s"
-    return f"{sec}s"
-
-
 def fmt_tokens(n):
     n = float(n)
     if n >= 1e9:
@@ -252,7 +237,10 @@ def sub_text(p, resets_at=None, clock24=False):
             txt += f" ({fmt_reset_clock(resets_at, clock24)})"
         parts.append(txt)
     if p["state"] == "over":
-        parts.append(f"pace hits 100% in about {fmt_dur(p['hit_in_min'])}")
+        txt = f"pace hits 100% in about {fmt_dur(p['hit_in_min'])}"
+        if p["early_by_min"]:
+            txt += f" ({fmt_dur(p['early_by_min'])} early)"
+        parts.append(txt)
     elif p["state"] in ("ok", "warn") and p["projected"] is not None:
         parts.append(f"on pace for {p['projected']:.0f}% at reset")
     return " · ".join(parts)
