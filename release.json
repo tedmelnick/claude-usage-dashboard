@@ -1,0 +1,9 @@
+{
+  "version_files": [
+    {"path": "usage_dashboard/__init__.py", "pattern": "(__version__\\s*=\\s*\")([^\"]+)(\")"}
+  ],
+  "stamp": {"path": "usage_dashboard/__init__.py"},
+  "tests": ["python", "-m", "pytest", "-q"],
+  "notes": {"kind": "changelog", "path": "CHANGELOG.md"},
+  "publish": true
+}
