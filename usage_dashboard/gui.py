@@ -22,7 +22,7 @@ from .api import UsageError, fetch_usage
 from .config import (APP_DIR, CONFIG_PATH, DUMP_PATH, HISTORY_DAY_CHOICES, HISTORY_DB_PATH, load_config,
                      save_config)
 from .core import (fmt_secs, fmt_tokens, next_delay, parse_breakdown, parse_limits,
-                   project, reply_problem, stretch_delay, sub_text, verdict_text)
+                   project, reply_problem, stretch_delay, sub_text, verdict_text, fmt_countdown)
 from .history import (SnapshotStore, history_cost, history_dirs, history_tokens, read_stats,
                       scan_history, slot_tokens, top_projects)
 
@@ -413,8 +413,21 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
         fg, bg = CHIP.get(kind, (MUTED, TRACK))
         return tk.Label(parent, text=text, font=f_small, fg=fg, bg=bg, padx=8, pady=2)
 
+    countdowns = []  # (label, resets_at) pairs ticked every second
+
+    def tick_countdowns():
+        now_ts = time.time()
+        for lbl, resets in list(countdowns):
+            try:
+                left = resets.timestamp() - now_ts
+                lbl.config(text="Time left: " + fmt_countdown(left) if left > 0 else "Resetting…")
+            except tk.TclError:
+                pass
+        root.after(1000, tick_countdowns)
+
     def render_limits():
         clear(body)
+        countdowns.clear()
         usage = state["usage"]
         compact = bool(cfg.get("compact"))
         if usage is None:
@@ -457,6 +470,12 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
             st = sub_text(p, item["resets_at"], bool(cfg.get("clock_24h", False)))
             if st:
                 tk.Label(fr, text=st, font=f_small, fg=MUTED, bg=BG).pack(anchor="w", pady=(4, 0))
+            if item["resets_at"] is not None:
+                cd = tk.Label(fr, text="", font=f_small, fg=TEXT2, bg=BG)
+                cd.pack(anchor="w", pady=(2, 0))
+                countdowns.append((cd, item["resets_at"]))
+                left = item["resets_at"].timestamp() - time.time()
+                cd.config(text="Time left: " + fmt_countdown(left) if left > 0 else "Resetting…")
             vt, vk = verdict_text(p)
             if vt and (not (small or compact) or vk in ("over", "warn")):
                 chip(fr, vt, vk).pack(anchor="w", pady=(5, 0))
@@ -1665,6 +1684,7 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
     root.protocol("WM_DELETE_WINDOW", on_close)
     root.after(300, poll)
     root.after(1000, tick_status)
+    root.after(1000, tick_countdowns)
     root.after(30_000, redraw_countdowns)
     root.after(3000, auto_check)
     root.mainloop()

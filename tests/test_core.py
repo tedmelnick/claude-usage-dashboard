@@ -85,6 +85,14 @@ def test_formatters():
     assert core.parse_ts("nonsense") is None and core.parse_ts(None) is None
 
 
+def test_fmt_countdown():
+    assert core.fmt_countdown(9434) == "2h 37m 14s"
+    assert core.fmt_countdown(60 * 107 * 60 + 5) == "4d 11h 00m"
+    assert core.fmt_countdown(249) == "4m 09s"
+    assert core.fmt_countdown(45) == "45s"
+    assert core.fmt_countdown(-5) == "0s"
+
+
 def test_sub_text_and_verdict():
     item, now = _item(60, 5040)
     p = core.project(item, now)
