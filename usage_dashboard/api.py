@@ -18,8 +18,10 @@ USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 TOKEN_URLS = ("https://platform.claude.com/v1/oauth/token",
               "https://console.anthropic.com/v1/oauth/token")
 CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"  # Claude Code's public OAuth client
-# The token request names this app. The usage request keeps the Claude Code User-Agent.
-TOKEN_UA = f"claude-usage-dashboard/{__version__}"
+# Both requests name this app in their User-Agent. "claude-code" in config.json's user_agent
+# makes the usage request follow the installed Claude Code version instead (the old behaviour).
+APP_UA = f"claude-usage-dashboard/{__version__}"
+TOKEN_UA = APP_UA
 
 
 # After the token endpoint answers 429 the app stops asking it: first for 5 minutes, then
@@ -170,11 +172,20 @@ def refresh_credentials(creds, cfg=None):
         oauth["refreshTokenExpiresAt"] = int(now_ms + int(result["refresh_token_expires_in"]) * 1000)
     updated = dict(latest)
     updated["claudeAiOauth"] = oauth
-    path = _creds_path()
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(updated), encoding="utf-8")
-    os.replace(tmp, path)
+    _write_private(_creds_path(), json.dumps(updated))
     return updated
+
+
+def _write_private(path, text):
+    """Replace a file through a temporary one that only this user can read (0600 on macOS
+    and Linux; on Windows the file keeps the folder's per-user permissions)."""
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    if os.name != "nt":
+        os.chmod(tmp, 0o600)   # a leftover .tmp from an older run may have had wider rights
+    os.replace(tmp, path)
 
 
 # ---- user agent: follow the installed Claude Code version ----
@@ -215,9 +226,12 @@ def detect_claude_version():
 
 
 def resolve_user_agent(cfg, detect=detect_claude_version, now=None):
-    """The User-Agent to send. "auto" (or the old shipped default) follows Claude Code."""
+    """The User-Agent for the usage request. "auto" (or the old shipped default) names this
+    app; "claude-code" follows the installed Claude Code version; anything else is sent as written."""
     ua = str(cfg.get("user_agent") or "auto").strip()
-    if ua.lower() != "auto" and ua != OLD_DEFAULT_UA:
+    if ua.lower() == "auto" or ua == OLD_DEFAULT_UA:
+        return APP_UA
+    if ua.lower() != "claude-code":
         return ua
     now = time.time() if now is None else now
     if _UA_CACHE["ua"] is None or now - _UA_CACHE["at"] > UA_RECHECK_SECONDS:
@@ -272,8 +286,8 @@ def fetch_usage(cfg):
             raise UsageError("Rate limited by the usage endpoint.", "rate",
                              retry_after=_retry_after(e.headers))
         if e.code == 403:
-            raise UsageError("The usage endpoint refused the request (403). If Claude Code was "
-                             "updated, restart the dashboard so it picks up the new version.", "http")
+            raise UsageError("The usage endpoint refused the request (403). See \"If the usage "
+                             "endpoint refuses the dashboard\" in the README.", "http")
         raise UsageError(f"Usage endpoint returned HTTP {e.code}.", "http")
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise UsageError(f"Can't reach Anthropic ({getattr(e, 'reason', e)}). Check your connection.", "net")

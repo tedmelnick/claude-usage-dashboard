@@ -25,8 +25,8 @@ DEFAULT_CONFIG = {
     "stale_after_seconds": 300,
     "always_on_top": True,
     "open_folder": str(Path.home()),
-    # "auto" reads the installed Claude Code version (claude --version). Anything else
-    # is sent as written, e.g. "claude-code/2.1.71".
+    # "auto" names this app (claude-usage-dashboard/<version>). "claude-code" follows the
+    # installed Claude Code version (claude --version). Anything else is sent as written.
     "user_agent": "auto",
     # Off by default: refreshing rewrites Claude Code's credentials file.
     "auto_refresh_token": False,

@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import urllib.error
 
 import pytest
@@ -18,13 +20,21 @@ def reset_cache():
     api._UA_CACHE.update(ua=None, at=0.0)
 
 
-def test_user_agent_auto_follows_claude_code():
-    ua = api.resolve_user_agent({"user_agent": "auto"}, detect=lambda: "2.4.0", now=1000)
-    assert ua == "claude-code/2.4.0"
+def test_user_agent_auto_names_this_app():
+    def never():
+        raise AssertionError("auto must not run claude --version")
+    assert api.resolve_user_agent({"user_agent": "auto"}, detect=never, now=1000) == api.APP_UA
+    assert api.resolve_user_agent({}, detect=never, now=1000) == api.APP_UA
+    assert api.APP_UA.startswith("claude-usage-dashboard/")
 
 
 def test_old_shipped_default_counts_as_auto():
     ua = api.resolve_user_agent({"user_agent": "claude-code/2.1.71"}, detect=lambda: "2.4.0", now=1000)
+    assert ua == api.APP_UA
+
+
+def test_claude_code_setting_follows_claude_code():
+    ua = api.resolve_user_agent({"user_agent": "claude-code"}, detect=lambda: "2.4.0", now=1000)
     assert ua == "claude-code/2.4.0"
 
 
@@ -39,11 +49,12 @@ def test_falls_back_when_claude_not_found_and_rechecks_later():
         calls.append(1)
         return None if len(calls) == 1 else "2.5.0"
 
-    assert api.resolve_user_agent({}, detect=detect, now=1000) == api.FALLBACK_UA
-    assert api.resolve_user_agent({}, detect=detect, now=1100) == api.FALLBACK_UA   # cached
+    cc = {"user_agent": "claude-code"}
+    assert api.resolve_user_agent(cc, detect=detect, now=1000) == api.FALLBACK_UA
+    assert api.resolve_user_agent(cc, detect=detect, now=1100) == api.FALLBACK_UA   # cached
     assert len(calls) == 1
     later = 1000 + api.UA_RECHECK_SECONDS + 1
-    assert api.resolve_user_agent({}, detect=detect, now=later) == "claude-code/2.5.0"
+    assert api.resolve_user_agent(cc, detect=detect, now=later) == "claude-code/2.5.0"
 
 
 class _Headers(dict):
@@ -312,3 +323,32 @@ def test_clearing_removes_the_saved_cooldown():
     assert api.COOLDOWN_PATH.exists()
     api._clear_refresh_cooldown()
     assert not api.COOLDOWN_PATH.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file modes are POSIX only")
+def test_refreshed_credentials_file_stays_private(monkeypatch, tmp_path):
+    path = tmp_path / ".credentials.json"
+    path.write_text("{}", encoding="utf-8")
+    os.chmod(path, 0o600)
+    (tmp_path / ".credentials.json.tmp").write_text("old", encoding="utf-8")
+    os.chmod(tmp_path / ".credentials.json.tmp", 0o644)   # a leftover with wider rights
+    creds = {"claudeAiOauth": {"refreshToken": "rt", "expiresAt": 0}}
+    monkeypatch.setattr(api, "read_credentials", lambda: creds)
+    monkeypatch.setattr(api, "_creds_path", lambda: path)
+    old = os.umask(0o022)
+    try:
+        _token_reply(monkeypatch, {"access_token": "new", "refresh_token": "rt2"}, [])
+        api.refresh_credentials(creds, {})
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert json.loads(path.read_text(encoding="utf-8"))["claudeAiOauth"]["accessToken"] == "new"
+    assert not (tmp_path / ".credentials.json.tmp").exists()
+
+
+def test_usage_403_points_to_the_readme(monkeypatch, signed_in):
+    monkeypatch.setattr(api.urllib.request, "urlopen",
+                        lambda *a, **k: (_ for _ in ()).throw(_http_error(403)))
+    with pytest.raises(api.UsageError) as e:
+        api.fetch_usage({})
+    assert "README" in str(e.value)

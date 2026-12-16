@@ -14,6 +14,9 @@ Yes, and you can check for yourself. It is plain Python source with no compiled 
 - App updates only happen when you press **Update now**. `Setup.bat` is a short script you can read first. It can install Python (through winget) and Claude Code (with Anthropic's official installer), and only if you're missing them and you answer Y when it asks.
 - It reads Claude Code's saved sign-in file (`~/.claude/.credentials.json`), which is why this section exists. Details are under [Privacy and safety](#privacy-and-safety).
 
+### Before you use it: Anthropic's terms
+The dashboard works by reusing Claude Code's sign-in to ask Anthropic for your usage. Anthropic's [Claude Code legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) says that sign-in is meant for Claude Code and Anthropic's own apps. The dashboard never sends prompts or uses a model, and every request names this app rather than posing as Claude Code. Still, Anthropic hasn't approved this use, so you use it at your own risk, and Anthropic could block it or act on an account at any time. If that matters to you, don't use it.
+
 ## Requirements
 - Windows, with Python 3.9 or newer and tkinter (the python.org installer includes both). macOS and Linux work too, with a few differences: see [Other systems](#other-systems).
 - [Claude Code](https://code.claude.com) installed and signed in once with your claude.ai account (Pro, Max, Team or seat-based Enterprise). The Claude desktop app alone is not enough, because the dashboard reads the sign-in that Claude Code saves. If you don't have Claude Code yet, `Setup.bat` offers to install it and sign you in. It does not work with API-key or Console-only logins, or on the Free plan.
@@ -79,7 +82,7 @@ The version you're running (for example `v2.3.0`) is shown next to the title, in
 - `Preview update.bat`: previews the update button with made-up releases.
 - `Install hook.bat` (maintainers, once): makes every `git commit` in your clone stamp the release time shown in About, so nothing needs editing by hand.
 - `Release.bat` (maintainers): sets the release time shown in About, runs the tests, then commits and pushes. Publishing the release (tag `vX.Y.Z`) is still done on github.com.
-- `CHANGELOG.md`: what changed in each version. `LICENSE`: MIT.
+- `CHANGELOG.md`: what changed in each version. `LICENSE`: MIT. `SECURITY.md`: how to report a security problem.
 - `Debug dump.bat`: writes the raw reply to `dump.json`. Use it if bars are missing or wrong.
 - `Test alert.bat`: sends a test notification.
 - `config.json`: created on first close. See below.
@@ -99,7 +102,7 @@ Close the dashboard before editing, because closing it re-saves the settings.
 | `refresh_max_seconds` | 120 | Longest wait while nothing changes. Same as `refresh_seconds` turns the stretching off |
 | `extras` | true | Seasonal accents and other small touches. `false` turns them all off |
 | `stale_after_seconds` | 300 | When the amber warning appears |
-| `user_agent` | `"auto"` | `"auto"` follows the installed Claude Code version. Anything else is sent as written |
+| `user_agent` | `"auto"` | `"auto"` names this app (`claude-usage-dashboard/<version>`). `"claude-code"` sends Claude Code's own name and version instead (see [If the usage endpoint refuses the dashboard](#if-the-usage-endpoint-refuses-the-dashboard)). Anything else is sent as written |
 | `auto_refresh_token` | `false` | See the note below |
 | `history_days` | 7 | 7, 14 or 30 (the `7d` button changes it) |
 | `top_projects` | 5 | Projects listed (0 hides the list) |
@@ -116,17 +119,23 @@ Close the dashboard before editing, because closing it re-saves the settings.
 | `theme`, `window_mode`, `glass_alpha`, `clock_24h`, `always_on_top`, `show_zero_sources` | | Look and layout |
 
 ## Privacy and safety
-- The dashboard talks to Anthropic's own usage endpoint (`api.anthropic.com`), Anthropic's token endpoint if you turn on `auto_refresh_token`, and GitHub (`api.github.com`, `github.com`) to look for and download updates. The GitHub requests carry only the app name and version and no personal data. Turn the automatic check off with `check_for_updates`. Nothing else is sent anywhere.
+- The dashboard contacts only these addresses, all over HTTPS:
+    - `api.anthropic.com`: the usage numbers, with your Claude Code sign-in.
+    - `platform.claude.com`, then `console.anthropic.com` if that one refuses: renewing the sign-in, only if you turn on `auto_refresh_token`.
+    - `api.github.com`: looking for a newer release (turn it off with `check_for_updates`).
+    - `github.com`, which hands the download on to `codeload.github.com`: only when you press **Update now**.
+
+  The GitHub requests carry only the app name and version and no personal data. There is no telemetry, and the dashboard doesn't listen on any network port.
 - Update now downloads the release's source zip from `github.com`, refuses anything that isn't from GitHub or doesn't look like this app, and only ever writes inside the app's own folder. It trusts whatever is in the repository's published releases, the same as downloading one by hand.
-- It reads Claude Code's `~/.claude/.credentials.json` and local logs on your PC. Never post that file anywhere.
+- It reads Claude Code's `~/.claude/.credentials.json` and local logs on your PC. It never sees your password and keeps no copy of the sign-in. Never post that file anywhere.
 - After a rate-limited sign-in renewal, `refresh_cooldown.json` records only how long to wait. It holds no sign-in data.
 - `usage_history.db` holds only percentages and reset times. Project names shown in "Top projects" come from your local Claude Code logs and are never sent anywhere.
-- To find your Claude Code version for the user agent, it runs `claude --version` on your PC.
+- It starts two other programs on your PC: PowerShell (Windows), `osascript` (macOS) or `notify-send` (Linux) to show alerts, and `claude --version` only if you set `user_agent` to `"claude-code"`.
 
 ### About `auto_refresh_token`
 Claude Code's sign-in token expires every few hours. Normally Claude Code renews it the next time you use it, so a dashboard left open overnight shows "Sign-in expired" until then. With `auto_refresh_token` set to `true`, the dashboard renews the token itself so the numbers keep updating.
 
-The catch: renewing rotates the saved refresh token, so the dashboard has to rewrite Claude Code's `.credentials.json`. It re-reads the file first and backs off if Claude Code renewed it in the meantime, and it writes through a temporary file, but it is still a program other than Claude Code changing your sign-in. That's why it's off by default. If Claude Code ever asks you to sign in again, turn it off.
+The catch: renewing rotates the saved refresh token, so the dashboard has to rewrite Claude Code's `.credentials.json`. It re-reads the file first and backs off if Claude Code renewed it in the meantime, and it writes through a temporary file that only your user account can read, but it is still a program other than Claude Code changing your sign-in. That's why it's off by default. If Claude Code ever asks you to sign in again, turn it off.
 
 ## Notes
 - Limits come from an unofficial usage endpoint (the one Claude Code's `/usage` uses). Anthropic can change it without notice. If the format changes, the banner says so, lists the field names the reply now has, and `Debug dump.bat` saves it for inspection.
@@ -134,6 +143,9 @@ The catch: renewing rotates the saved refresh token, so the dashboard has to rew
 - If PowerShell blocks `claude` (scripts disabled), use `claude.cmd` or Command Prompt.
 - Projection assumes steady use from the start of the window, so it's an estimate.
 - If the usage endpoint answers "rate limited", the dashboard waits longer between tries, up to 15 minutes, and obeys the server's `Retry-After`.
+
+### If the usage endpoint refuses the dashboard
+Since version 2.5.1 the dashboard names itself in its requests. If the banner says the usage endpoint refused the request (403), Anthropic may only be answering Claude Code. You can set `user_agent` to `"claude-code"` in `config.json`, which makes the request look like it came from Claude Code, as versions before 2.5.1 did. Read [Before you use it: Anthropic's terms](#before-you-use-it-anthropics-terms) first, because that makes the risk greater, not smaller.
 
 ## Other systems
 The dashboard is built on Windows, and the macOS and Linux paths have only been tested with the automated tests (which use a stand-in for the window), not on a real desktop. Differences:
@@ -144,7 +156,9 @@ The dashboard is built on Windows, and the macOS and Linux paths have only been 
 - Claude Code's sign-in on macOS is kept in the Keychain rather than `~/.claude/.credentials.json`, so the dashboard may not find it there.
 
 ## Reporting a problem
-Click the version next to the title, choose **Copy version info**, and paste it into your report. It has the version, install type, Python and OS, and no file paths or account details. If bars are missing or wrong, run `Debug dump.bat` too, but look through `dump.json` before sharing it.
+To report a security problem, don't open a public issue: see [SECURITY.md](SECURITY.md).
+
+For anything else, click the version next to the title, choose **Copy version info**, and paste it into your report. It has the version, install type, Python and OS, and no file paths or account details. If bars are missing or wrong, run `Debug dump.bat` too, but look through `dump.json` before sharing it.
 
 ## Development
 ```

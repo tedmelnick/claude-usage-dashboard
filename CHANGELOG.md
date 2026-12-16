@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.1
+Security
+- The dashboard now names itself in its usage requests (`claude-usage-dashboard/<version>`) instead of posing as Claude Code. If Anthropic refuses that (a 403 banner), the README explains the `"claude-code"` setting that brings back the old behaviour, and what it means.
+- When `auto_refresh_token` renews the sign-in, the rewritten `.credentials.json` can now be read only by your user account on macOS and Linux. Before, it could end up readable by other users of the same computer. Windows wasn't affected.
+- The README now explains Anthropic's terms for Claude Code's sign-in, lists every address the dashboard contacts, and names the programs it starts.
+- New `SECURITY.md` says how to report a security problem privately.
+
 ## 2.5.0
 Features
 - When your pace would use up a limit before it resets, the line under the bar now also says how early: "pace hits 100% in about 30m (2h 30m early)".
