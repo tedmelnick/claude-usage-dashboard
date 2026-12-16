@@ -79,6 +79,64 @@ def _clear_refresh_cooldown():
         pass
 
 
+# The usage endpoint has its own wait. After a 429 from it the app doesn't ask again for 2
+# minutes, then 4, 8 and at most 15 (a longer Retry-After from the server wins, up to an
+# hour). Refresh and a restart don't cut it short: the wait is saved to a file, and while
+# it runs fetch_usage answers from that file without contacting Anthropic.
+USAGE_COOLDOWN_FIRST = 120
+USAGE_COOLDOWN_CAP = 900
+USAGE_COOLDOWN_MAX = 3600
+USAGE_COOLDOWN_PATH = APP_DIR / "usage_cooldown.json"
+_USAGE = {"until": 0.0, "hits": 0, "loaded": False}
+
+
+def _load_usage_cooldown(now):
+    """Pick up a wait saved by an earlier run (read once)."""
+    if _USAGE["loaded"]:
+        return
+    _USAGE["loaded"] = True
+    try:
+        saved = json.loads(USAGE_COOLDOWN_PATH.read_text(encoding="utf-8"))
+        # never longer than the maximum wait, even if the PC clock has moved
+        until = min(float(saved["until"]), now + USAGE_COOLDOWN_MAX)
+        hits = max(0, min(int(saved["hits"]), 10))
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        return
+    _USAGE.update(until=until, hits=hits)
+
+
+def usage_cooldown_left(now=None):
+    """Seconds left before the usage endpoint may be asked again (0 = go ahead)."""
+    now = time.time() if now is None else now
+    _load_usage_cooldown(now)
+    return max(0, int(_USAGE["until"] - now + 0.999))
+
+
+def _start_usage_cooldown(retry_after=None, now=None):
+    now = time.time() if now is None else now
+    _load_usage_cooldown(now)
+    _USAGE["hits"] = min(_USAGE["hits"] + 1, 10)
+    wait = min(USAGE_COOLDOWN_FIRST * 2 ** (_USAGE["hits"] - 1), USAGE_COOLDOWN_CAP)
+    wait = max(wait, min(int(retry_after or 0), USAGE_COOLDOWN_MAX))
+    _USAGE["until"] = now + wait
+    try:
+        USAGE_COOLDOWN_PATH.write_text(json.dumps({"until": _USAGE["until"], "hits": _USAGE["hits"]}),
+                                       encoding="utf-8")
+    except OSError:
+        pass  # the wait still holds while the app stays open
+    return wait
+
+
+def _clear_usage_cooldown():
+    had = _USAGE["until"] or _USAGE["hits"]
+    _USAGE.update(until=0.0, hits=0, loaded=True)
+    if had:
+        try:
+            USAGE_COOLDOWN_PATH.unlink()
+        except OSError:
+            pass
+
+
 def _cooldown_error(seconds):
     mins = max(1, round(seconds / 60))
     return UsageError(
@@ -89,10 +147,11 @@ def _cooldown_error(seconds):
 
 
 class UsageError(Exception):
-    def __init__(self, msg, kind="error", retry_after=None):
+    def __init__(self, msg, kind="error", retry_after=None, held=False):
         super().__init__(msg)
         self.kind = kind
         self.retry_after = retry_after
+        self.held = held   # True: answered from a saved wait, nothing was sent to Anthropic
 
 
 def claude_config_dirs():
@@ -250,6 +309,9 @@ def _retry_after(headers):
 
 
 def fetch_usage(cfg):
+    left = usage_cooldown_left()
+    if left > 0:
+        raise UsageError("Rate limited by the usage endpoint.", "rate", retry_after=left, held=True)
     creds = read_credentials()
     if not creds:
         raise UsageError("No Claude Code sign-in found. Run Claude Code once and sign in.", "auth")
@@ -278,13 +340,15 @@ def fetch_usage(cfg):
     })
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
-            return json.loads(r.read())
+            data = json.loads(r.read())
+        _clear_usage_cooldown()
+        return data
     except urllib.error.HTTPError as e:
         if e.code == 401:
             raise UsageError("Sign-in rejected (401). Open Claude Code to refresh it.", "auth")
         if e.code == 429:
-            raise UsageError("Rate limited by the usage endpoint.", "rate",
-                             retry_after=_retry_after(e.headers))
+            wait = _start_usage_cooldown(_retry_after(e.headers))
+            raise UsageError("Rate limited by the usage endpoint.", "rate", retry_after=wait)
         if e.code == 403:
             raise UsageError("The usage endpoint refused the request (403). See \"If the usage "
                              "endpoint refuses the dashboard\" in the README.", "http")

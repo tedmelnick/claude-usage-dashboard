@@ -18,7 +18,7 @@ from . import demo as demo_data
 from . import config as config_mod
 from . import eggs, status_icon, taskbar, updater
 from .alerts import AlertTracker, notify
-from .api import UsageError, fetch_usage
+from .api import UsageError, fetch_usage, usage_cooldown_left
 from .config import (APP_DIR, CONFIG_PATH, DUMP_PATH, HISTORY_DAY_CHOICES, HISTORY_DB_PATH, load_config,
                      save_config)
 from .core import (fmt_secs, fmt_tokens, next_delay, parse_breakdown, parse_limits,
@@ -205,7 +205,7 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
             stretch["last"] = time.time()
 
         while True:
-            err_kind, retry_after = None, None
+            err_kind, retry_after, held = None, None, False
             try:
                 days = int(cfg.get("history_days", 7))
                 if demo:
@@ -247,7 +247,8 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
                                 notify(a.title, a.message, bool(cfg.get("alert_sound", False)))
                                 q.put(("alert", a))
                     except UsageError as e:
-                        failures += 1
+                        held = e.held   # a saved wait: nothing was sent, so it isn't a new failure
+                        failures = max(failures, 1) if held else failures + 1
                         err_kind, retry_after = e.kind, e.retry_after
                         q.put(("error", e))
                     except Exception as e:  # keep the loop alive
@@ -264,6 +265,8 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
             finally:
                 refresh = int(cfg.get("refresh_seconds", 60))
                 delay = next_delay(refresh, failures, err_kind or "error", retry_after)
+                if held and retry_after:
+                    delay = max(15, int(retry_after) + 1)   # come back right after the saved wait
                 if demo_eggs:
                     delay = 4      # a quick preview of the sequence
                 elif not failures:
@@ -794,6 +797,8 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
     def do_refresh():
         if time.time() - state["force_at"] < 3:
             return
+        if not demo and usage_cooldown_left() > 0:
+            return   # rate limited: asking again only extends it (the banner shows the time left)
         state["force_at"] = time.time()
         lbl_upd.config(text="Refreshing…")
         wake.set()
@@ -1566,7 +1571,9 @@ def run_gui(demo=False, dump=False, stale=False, demo_update=False, argv=None):
             reason = state["last_err"] or f"No update for {int(age // 60)} min."
             if state["retry_at"] and state["retry_at"] > now and state["last_err"]:
                 reason += f" Next try in {fmt_secs(state['retry_at'] - now)}."
-            banner.config(text=f"{reason} Numbers may be out of date. Press Refresh to retry.")
+            hint = ("Refresh waits until then." if not demo and usage_cooldown_left() > 0
+                    else "Press Refresh to retry.")
+            banner.config(text=f"{reason} Numbers may be out of date. {hint}")
             if not banner.winfo_ismapped():
                 banner.pack(fill="x", pady=(0, 10), before=body)
         else:

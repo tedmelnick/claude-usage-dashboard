@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.3
+Fixes
+- After a "Rate limited by the usage endpoint" error, pressing Refresh or restarting the dashboard no longer asks Anthropic again straight away, which only made the limit last longer. The wait (2 minutes, then 4, 8 and at most 15, or longer if Anthropic asks) is saved, so it also holds across restarts. The message now says "Refresh waits until then" and shows the time left.
+
 ## 2.5.2
 Other
 - The automatic tests on GitHub can now only read the code, and use fixed versions of their tools.

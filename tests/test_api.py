@@ -75,11 +75,76 @@ def signed_in(monkeypatch):
 
 def test_rate_limit_carries_retry_after(monkeypatch, signed_in):
     def boom(*a, **k):
-        raise _http_error(429, {"Retry-After": "120"})
+        raise _http_error(429, {"Retry-After": "600"})
     monkeypatch.setattr(api.urllib.request, "urlopen", boom)
     with pytest.raises(api.UsageError) as e:
         api.fetch_usage({})
-    assert e.value.kind == "rate" and e.value.retry_after == 120
+    assert e.value.kind == "rate" and e.value.retry_after == 600 and not e.value.held
+
+
+def test_usage_429_starts_a_wait_and_stops_asking(monkeypatch, signed_in):
+    calls = []
+
+    def boom(*a, **k):
+        calls.append(1)
+        raise _http_error(429)
+    monkeypatch.setattr(api.urllib.request, "urlopen", boom)
+    with pytest.raises(api.UsageError) as e:
+        api.fetch_usage({})
+    assert e.value.kind == "rate" and e.value.retry_after == 120 and not e.value.held
+    assert 0 < api.usage_cooldown_left() <= 120
+    # Refresh / the next poll during the wait: answered from the saved wait, nothing sent
+    with pytest.raises(api.UsageError) as e2:
+        api.fetch_usage({})
+    assert e2.value.kind == "rate" and e2.value.held and len(calls) == 1
+    assert 0 < e2.value.retry_after <= 120
+
+
+def test_usage_wait_grows_honours_retry_after_and_caps():
+    assert api._start_usage_cooldown(None, now=0) == 120
+    assert api._start_usage_cooldown(None, now=0) == 240
+    assert api._start_usage_cooldown(None, now=0) == 480
+    assert api._start_usage_cooldown(None, now=0) == 900
+    assert api._start_usage_cooldown(None, now=0) == 900          # capped at 15 minutes
+    api._clear_usage_cooldown()
+    assert api._start_usage_cooldown(1800, now=0) == 1800         # server asked for longer
+    assert api._start_usage_cooldown(999999, now=0) == 3600       # but never more than an hour
+    assert api.usage_cooldown_left(now=100) == 3500
+
+
+def test_usage_wait_survives_a_restart(monkeypatch, signed_in):
+    api._start_usage_cooldown(None)
+    api._USAGE.update(until=0.0, hits=0, loaded=False)             # what a restart does
+    assert api.usage_cooldown_left() > 0
+    calls = []
+    monkeypatch.setattr(api.urllib.request, "urlopen", lambda *a, **k: calls.append(1))
+    with pytest.raises(api.UsageError) as e:
+        api.fetch_usage({})
+    assert e.value.held and not calls
+
+
+def test_usage_wait_ends_and_clears_on_success(monkeypatch, signed_in):
+    api._start_usage_cooldown(None, now=0)                         # long since over
+    assert api.usage_cooldown_left() == 0
+
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return json.dumps({"limits": []}).encode()
+    monkeypatch.setattr(api.urllib.request, "urlopen", lambda *a, **k: Reply())
+    assert api.fetch_usage({}) == {"limits": []}
+    assert api._USAGE["hits"] == 0 and not api.USAGE_COOLDOWN_PATH.exists()
+
+
+def test_a_saved_wait_is_never_longer_than_an_hour(monkeypatch):
+    import time
+    api.USAGE_COOLDOWN_PATH.write_text(json.dumps({"until": time.time() + 10 ** 9, "hits": 3}))
+    assert api.usage_cooldown_left() <= 3600
 
 
 @pytest.mark.parametrize("code,kind", [(401, "auth"), (403, "http"), (500, "http")])
