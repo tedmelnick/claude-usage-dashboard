@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.2
+Other
+- The automatic tests on GitHub can now only read the code, and use fixed versions of their tools.
+- The README says what the few scrambled pieces of text hold.
+
 ## 2.5.1
 Security
 - The dashboard now names itself in its usage requests (`claude-usage-dashboard/<version>`) instead of posing as Claude Code. If Anthropic refuses that (a 403 banner), the README explains the `"claude-code"` setting that brings back the old behaviour, and what it means.

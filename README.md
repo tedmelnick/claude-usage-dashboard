@@ -128,6 +128,7 @@ Close the dashboard before editing, because closing it re-saves the settings.
   The GitHub requests carry only the app name and version and no personal data. There is no telemetry, and the dashboard doesn't listen on any network port.
 - Update now downloads the release's source zip from `github.com`, refuses anything that isn't from GitHub or doesn't look like this app, and only ever writes inside the app's own folder. It trusts whatever is in the repository's published releases, the same as downloading one by hand.
 - It reads Claude Code's `~/.claude/.credentials.json` and local logs on your PC. It never sees your password and keeps no copy of the sign-in. Never post that file anywhere.
+- A few short pieces of text in the code are lightly scrambled so they don't spoil the surprises. They hold only words, numbers and dates the window can show: no addresses, commands or code. `extras` set to `false` turns them all off.
 - After a rate-limited sign-in renewal, `refresh_cooldown.json` records only how long to wait. It holds no sign-in data.
 - `usage_history.db` holds only percentages and reset times. Project names shown in "Top projects" come from your local Claude Code logs and are never sent anywhere.
 - It starts two other programs on your PC: PowerShell (Windows), `osascript` (macOS) or `notify-send` (Linux) to show alerts, and `claude --version` only if you set `user_agent` to `"claude-code"`.
@@ -162,7 +163,7 @@ For anything else, click the version next to the title, choose **Copy version in
 
 ## Development
 ```
-python -m pip install pytest
+python -m pip install pytest==8.4.2
 python -m pytest
 ```
 The tests cover the parsing and projection maths, history scanning, alerts, backoff, the API error handling, the update check and installer (against a stand-in for GitHub, including a failed install rolling back), and a smoke test that runs the whole window against a stand-in for tkinter. GitHub Actions runs them on Windows and Linux for every push.
