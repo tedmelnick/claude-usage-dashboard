@@ -9,8 +9,9 @@ the version lives, how to run the tests and where the release notes are.
     python tools/release.py minor --no-publish skip the GitHub release step
 
 Steps: check the release notes have an entry, bump the version files, stamp the release time,
-run the tests (if any fail, every file is put back and nothing is committed), `git add -A`,
-`git commit`, `git push`, then (if `gh`, GitHub's command-line tool, is installed and signed
+run the tests (if any fail, every file is put back and nothing is committed), stage (`git add -u`
+for tracked files, plus the files this tool edited and anything in the "add" list; other new files are
+NOT committed), `git commit`, `git push`, then (if `gh`, GitHub's command-line tool, is installed and signed
 in) wait for the green Actions run and create the vX.Y.Z release with the notes.
 
 release.json (all keys optional except version_files):
@@ -20,6 +21,8 @@ release.json (all keys optional except version_files):
   notes          {"kind": "changelog", "path": "CHANGELOG.md"}   "## 1.2.3" sections (a
                  "## Unreleased" heading is renamed to the new version), or
                  {"kind": "whats_new", "path": "public/help.js"}   { v: '1.2.3', notes: [...] }
+  add            ["docs/new-page.md", "tests/*.py"]  new (untracked) files or globs to commit too;
+                 untracked files not listed here are left out and named in the output
   branch         refuse to run on any other branch
   pull_first     true: `git pull --rebase` before pushing (for repos a bot also commits to)
   publish        true: create the GitHub release at the end
@@ -116,8 +119,10 @@ def rename_unreleased(text, version):
 
 
 def whats_new_notes(text, version):
-    """Notes from a JS entry like { v: '0.39.0', notes: ['a', 'b'] }, as a bullet list, or ''."""
-    m = re.search(r"\{\s*v:\s*['\"]%s['\"]\s*,\s*notes:\s*\[(.*?)\]\s*\}" % re.escape(version), text, re.S)
+    """Notes from a JS entry like { v: '0.39.0', notes: ['a', 'b'] }, as a bullet list, or ''.
+    Other fields may come between v and notes, like { v: '0.50.0', date: '2026-12-10', credit: {...}, notes: [...] },
+    but never another entry's v."""
+    m = re.search(r"\{\s*v:\s*['\"]%s['\"]\s*,(?:(?!\{\s*v:).)*?\bnotes:\s*\[(.*?)\]\s*\}" % re.escape(version), text, re.S)
     if not m:
         return ""
     items = []
@@ -154,6 +159,17 @@ def run(*cmd, capture=False):
 def _git_out(*args):
     r = run("git", *args, capture=True)
     return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def staging_steps(cfg, touched):
+    """The git commands that stage a release: tracked files (`add -u`), then an explicit list
+    (the files this tool edited plus release.json's "add" entries). Never `add -A`, which would
+    commit any stray untracked file."""
+    steps = [("git", "add", "-u")]
+    explicit = sorted({str(Path(p).as_posix()) for p in touched} | set(cfg.get("add") or []))
+    if explicit:
+        steps.append(("git", "add", "--") + tuple(explicit))
+    return steps
 
 
 def publish_release(version, sha, notes):
@@ -280,7 +296,9 @@ def main(argv):
         print("No tests configured, so none were run.")
 
     message = message or ("Release v%s" % new)
-    steps = [("git", "add", "-A"), ("git", "commit", "-m", message)]
+    touched = [p.relative_to(ROOT) for p in paths]
+    steps = staging_steps(cfg, touched)
+    steps.append(("git", "commit", "-m", message))
     if cfg.get("pull_first"):
         steps.append(("git", "pull", "--rebase"))
     steps.append(("git", "push"))
@@ -288,6 +306,10 @@ def main(argv):
         if run(*cmd).returncode != 0:
             print("Stopped at: " + " ".join(cmd))
             return 1
+        if cmd[:2] == ("git", "add") and cmd[2] != "-u":
+            left = _git_out("ls-files", "--others", "--exclude-standard")
+            if left:
+                print("Not committed (new files not in the \"add\" list):\n  " + left.replace("\n", "\n  "))
     print("Pushed v%s." % new)
     if cfg.get("publish") and "--no-publish" not in flags:
         return publish_release(new, _git_out("rev-parse", "HEAD"), notes)

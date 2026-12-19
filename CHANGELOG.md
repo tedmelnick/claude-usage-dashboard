@@ -7,6 +7,7 @@ Fixes
 Other
 - Updating can no longer replace your personal files (saved rate-limit waits, custom skeeball and quip files, extra config files, sign-in and .env files), even if a future release were to contain a file with the same name.
 - Claude Code, when used on this project, is now stopped from opening your personal files (sign-in, settings, saved readings).
+- The release tool no longer commits every new file it finds; it commits tracked files and a list you choose, so a stray local file can't be published.
 
 ## 2.5.3
 Fixes

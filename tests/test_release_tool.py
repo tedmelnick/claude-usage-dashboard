@@ -117,6 +117,48 @@ def test_release_end_to_end(repo):
     assert git(remote, "log", "-1", "--format=%s", "main").strip() == "Add shiny"
 
 
+def test_staging_steps_never_add_everything():
+    steps = release.staging_steps({"add": ["docs/*.md"]}, ["pkg.py", "CHANGELOG.md"])
+    assert steps[0] == ("git", "add", "-u")
+    assert steps[1] == ("git", "add", "--", "CHANGELOG.md", "docs/*.md", "pkg.py")
+    assert all("-A" not in s and "--all" not in s and "." not in s for s in steps)
+    assert release.staging_steps({}, []) == [("git", "add", "-u")]
+
+
+def test_untracked_files_are_left_out_unless_listed(repo, capsys):
+    work, remote, tool = repo
+    (work / "CHANGELOG.md").write_text("# Changelog\n\n## Unreleased\n- Shiny\n\n## 1.0.0\n- First\n", encoding="utf-8")
+    (work / "usage_cooldown.json").write_text("{}", encoding="utf-8")   # a stray local file
+    (work / "docs").mkdir()
+    (work / "docs" / "new.md").write_text("new page", encoding="utf-8")
+    cfg = json.loads((work / "release.json").read_text())
+    cfg["add"] = ["docs/*.md"]
+    (work / "release.json").write_text(json.dumps(cfg))
+    git(work, "add", "release.json")
+    git(work, "commit", "-m", "list docs")
+    assert tool.main(["minor", "Add shiny"]) == 0
+    shipped = git(work, "show", "--name-only", "--format=", "HEAD").split()
+    assert "docs/new.md" in shipped and "pkg.py" in shipped and "CHANGELOG.md" in shipped
+    assert "usage_cooldown.json" not in shipped
+    assert "usage_cooldown.json" in capsys.readouterr().out   # named as left out
+    assert "usage_cooldown.json" in git(work, "status", "--porcelain")
+
+
+def test_tracked_changes_and_deletions_are_still_committed(repo):
+    work, remote, tool = repo
+    (work / "extra.txt").write_text("a", encoding="utf-8")
+    git(work, "add", "extra.txt")
+    git(work, "commit", "-m", "extra")
+    (work / "extra.txt").write_text("b", encoding="utf-8")
+    (work / "CHANGELOG.md").write_text("# Changelog\n\n## Unreleased\n- Shiny\n\n## 1.0.0\n- First\n", encoding="utf-8")
+    assert tool.main(["patch"]) == 0
+    assert "extra.txt" in git(work, "show", "--name-only", "--format=", "HEAD")
+    (work / "extra.txt").unlink()
+    (work / "CHANGELOG.md").write_text("## Unreleased\n- More\n\n" + (work / "CHANGELOG.md").read_text(), encoding="utf-8")
+    assert tool.main(["patch"]) == 0
+    assert "extra.txt" in git(work, "show", "--name-status", "--format=", "HEAD")
+
+
 def test_dry_run_changes_nothing(repo):
     work, remote, tool = repo
     (work / "CHANGELOG.md").write_text("# Changelog\n\n## Unreleased\n- Shiny\n", encoding="utf-8")

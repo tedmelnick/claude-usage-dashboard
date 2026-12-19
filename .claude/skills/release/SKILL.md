@@ -14,8 +14,9 @@ allowed-tools: Read, Glob, Bash(git status:*), Bash(git diff --name-status:*), B
    `git log -1 --format=%h -G "__version__" -- usage_dashboard/__init__.py`. (Use `-G`, because the
    pre-commit hook stamps `__released__` in that file on every commit.) List
    `git diff --name-status <that>` and `git status --porcelain`, including untracked files.
-2. **Untracked files.** release.py runs `git add -A`, so every untracked file gets committed and pushed.
-   List them all near the top of the report. If any untracked or changed file matches a personal-file
+2. **Untracked files.** release.py stages tracked files only (`git add -u`) plus anything in the `add` list in
+   release.json, so an untracked file is left out of the release unless it is listed there or `git add`-ed first.
+   List them all near the top of the report, and say which new files are meant to ship (those need `git add`). If any untracked or changed file matches a personal-file
    pattern from CLAUDE.md, it's a **hard stop**: say so plainly, print no Release.bat line, and tell the
    user to delete it or git-ignore it first. The patterns are `config.json`, `config_*.json`, `found.json`,
    `usage_history.db`, `dump.json`, `*_custom.*`, `*_cooldown.json`, `.credentials.json`, `.env*`, and any
