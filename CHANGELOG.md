@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+Fixes
+- The saved rate-limit wait file (usage_cooldown.json) is now ignored by git, so it can't be published by mistake.
+
+Other
+- Claude Code, when used on this project, is now stopped from opening your personal files (sign-in, settings, saved readings).
+
 ## 2.5.3
 Fixes
 - After a "Rate limited by the usage endpoint" error, pressing Refresh or restarting the dashboard no longer asks Anthropic again straight away, which only made the limit last longer. The wait (2 minutes, then 4, 8 and at most 15, or longer if Anthropic asks) is saved, so it also holds across restarts. The message now says "Refresh waits until then" and shows the time left.
