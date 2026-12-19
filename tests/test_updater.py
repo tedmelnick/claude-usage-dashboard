@@ -172,6 +172,31 @@ def test_update_installs_and_keeps_user_files(tmp_path):
     assert not list(app.rglob("*.update-tmp"))
 
 
+def test_update_never_replaces_personal_files_even_if_a_release_ships_them(tmp_path):
+    mine = {
+        "refresh_cooldown.json": "mine", "usage_cooldown.json": "mine",
+        "skeeball_custom.json": "mine", "skeeball_custom.png": "mine",
+        "config_work.json": "mine", ".credentials.json": "mine", ".env.local": "mine",
+        "Config.JSON": "mine",
+    }
+    app = make_app(tmp_path)
+    for name, text in mine.items():
+        (app / name).write_text(text)
+    z = tmp_path / "rel.zip"
+    make_release_zip(z, "2.2.0", extra={name: "from the release" for name in mine})
+    updater.update_to("v2.2.0", app, zip_opener(z))
+    for name in mine:
+        assert (app / name).read_text() == "mine", name
+    assert (app / "README.md").read_text() == "new readme\n"   # normal files still update
+
+
+def test_is_protected_is_top_level_names_only_and_ignores_case():
+    for name in ("config.json", "CONFIG.JSON", "usage_cooldown.json", "x_custom.png", ".env", ".ENV.prod"):
+        assert updater.is_protected(name), name
+    for name in ("README.md", "prices.example.json", "config.py", "usage_dashboard"):
+        assert not updater.is_protected(name), name
+
+
 def test_update_rolls_back_when_a_copy_fails(tmp_path, monkeypatch):
     app = make_app(tmp_path)
     z = tmp_path / "rel.zip"

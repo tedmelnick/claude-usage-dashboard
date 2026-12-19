@@ -4,6 +4,7 @@ Only the standard library is used. The network parts take an `opener` argument s
 tests can stand in for GitHub. Nothing here imports tkinter.
 """
 import filecmp
+import fnmatch
 import json
 import os
 import platform
@@ -32,6 +33,15 @@ MAX_NOTE_CHARS = 1500
 # Never replaced by an update: the user's own data.
 PROTECTED = {"config.json", "usage_history.db", "usage_history.db-journal", "dump.json",
              "found.json", "dates_custom.json", "quips_custom.json"}
+# The same idea as patterns, matching what .gitignore keeps out of git (top level only).
+PROTECTED_PATTERNS = ("config_*.json", "*_custom.*", "*_cooldown.json", ".credentials.json",
+                      ".env*")
+
+
+def is_protected(name):
+    """True for a top-level file name that an update must never replace."""
+    low = name.lower()   # Windows treats Config.json and config.json as the same file
+    return low in PROTECTED or any(fnmatch.fnmatchcase(low, p) for p in PROTECTED_PATTERNS)
 SKIP_DIRS = {".git", "__pycache__", "_backup_before_update", ".pytest_cache"}
 BACKUP_DIR = "_backup_before_update"
 
@@ -251,7 +261,7 @@ def _managed_files(tree):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for name in filenames:
             rel = Path(dirpath, name).relative_to(tree)
-            if len(rel.parts) == 1 and rel.name in PROTECTED:
+            if len(rel.parts) == 1 and is_protected(rel.name):
                 continue
             yield rel
 

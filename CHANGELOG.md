@@ -5,6 +5,7 @@ Fixes
 - The saved rate-limit wait file (usage_cooldown.json) is now ignored by git, so it can't be published by mistake.
 
 Other
+- Updating can no longer replace your personal files (saved rate-limit waits, custom skeeball and quip files, extra config files, sign-in and .env files), even if a future release were to contain a file with the same name.
 - Claude Code, when used on this project, is now stopped from opening your personal files (sign-in, settings, saved readings).
 
 ## 2.5.3
