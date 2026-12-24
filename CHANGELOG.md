@@ -6,6 +6,8 @@ Fixes
 
 Other
 - Updating can no longer replace your personal files (saved rate-limit waits, custom skeeball and quip files, extra config files, sign-in and .env files), even if a future release were to contain a file with the same name.
+- A new check for maintainers (`tools/verify.py`) opens the real window with fake data and makes sure it works before a release.
+- New `docs/PRODUCT.md` and `docs/THREAT_MODEL.md` explain what the app is for and how it keeps your sign-in safe.
 - Claude Code, when used on this project, is now stopped from opening your personal files (sign-in, settings, saved readings).
 - The release tool no longer commits every new file it finds; it commits tracked files and a list you choose, so a stray local file can't be published.
 

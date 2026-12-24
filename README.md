@@ -165,7 +165,10 @@ For anything else, click the version next to the title, choose **Copy version in
 ```
 python -m pip install pytest==8.4.2
 python -m pytest
+python tools/verify.py
 ```
+`tools/verify.py` runs the tests, then opens the real window with fake data to check that it works. It contacts nothing. [docs/PRODUCT.md](docs/PRODUCT.md) says what the app is for, and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) says how it keeps your sign-in safe.
+
 The tests cover the parsing and projection maths, history scanning, alerts, backoff, the API error handling, the update check and installer (against a stand-in for GitHub, including a failed install rolling back), and a smoke test that runs the whole window against a stand-in for tkinter. GitHub Actions runs them on Windows and Linux for every push.
 
 ## Enjoying it?

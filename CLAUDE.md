@@ -11,6 +11,7 @@ python -m pip install pytest==8.4.2
 python -m pytest -q                                   # full suite (CI: Windows + Ubuntu, Python 3.9/3.12/3.13)
 python -m pytest tests/test_core.py -q                # one file
 python -m pytest tests/test_core.py::test_name -q     # one test
+python tools/verify.py [--quick]                      # full check, real window included (the /verify skill)
 python claude_usage_dashboard.py --version            # CI also checks the launcher starts
 python claude_usage_dashboard.py --demo [--stale]     # run the window with fake data
 python claude_usage_dashboard.py --demo-update        # fake "newer release" pill, installs nothing
@@ -21,7 +22,7 @@ python claude_usage_dashboard.py --demo --egg-date=2026-12-24T23:59:40   # previ
 There is no build or lint step. The `.bat` files are thin wrappers around these commands.
 
 ## Releasing
-`Release.bat` is the normal way to release. It wraps `python tools/release.py [patch|minor|major|X.Y.Z] ["message"] [--dry-run] [--no-publish]`, which is driven by `release.json`: it requires a `## X.Y.Z` (or `## Unreleased`) section in `CHANGELOG.md`, bumps `__version__` in `usage_dashboard/__init__.py`, stamps `__released__`, runs the tests (rolling back on failure), then `git add -A`, commits, pushes, and creates the GitHub release via `gh`. `tools/release.py` is a shared tool used across several apps, so keep it generic. `tools/install_hook.py` installs a pre-commit hook that runs `release.py --stamp-only`, so commits may modify `__init__.py`.
+`Release.bat` is the normal way to release. It wraps `python tools/release.py [patch|minor|major|X.Y.Z] ["message"] [--dry-run] [--no-publish]`, which is driven by `release.json`: it requires a `## X.Y.Z` (or `## Unreleased`) section in `CHANGELOG.md`, bumps `__version__` in `usage_dashboard/__init__.py`, stamps `__released__`, runs the tests (rolling back on failure), then stages tracked files (`git add -u`) plus the `add` list in `release.json`, commits, pushes, and creates the GitHub release via `gh`. `tools/release.py` is a shared tool used across several apps, so keep it generic. `tools/install_hook.py` installs a pre-commit hook that runs `release.py --stamp-only`, so commits may modify `__init__.py`.
 
 The in-app updater installs **published GitHub releases** (tag `vX.Y.Z`), and refuses one whose `__version__` doesn't match its tag.
 
@@ -49,10 +50,15 @@ Separation of concerns:
 - User-facing text (README, CHANGELOG, UI strings) is plain, non-technical English. CHANGELOG entries go under `## Unreleased` (the release tool renames it to the version) with `Features` / `Fixes` / `Security` / `Other` groups.
 - README documents every `config.json` setting and every network address and external program the app uses (the "Privacy and safety" section). Update it when adding any of these.
 
+## Principles
+- `docs/PRODUCT.md`: who the app is for and what it deliberately doesn't do. Read it before adding or changing a feature.
+- `docs/THREAT_MODEL.md`: what must stay safe, and which risks are accepted. Read it before touching `api.py` or `updater.py`, and use it in `/security-review`.
+
 ## Rules
+- A code change isn't done until `/verify` passes and you have looked at its pictures. The tests alone can't see the real window.
 - Use only the standard library, and keep the code working on Python 3.9.
 - Never commit `config.json`, `found.json`, `usage_history.db`, `*_custom.*`, `*_cooldown.json` or any file holding tokens. `usage_dashboard/api.py` handles OAuth credentials, so treat any change there as security-sensitive.
-- `release.py` runs `git add -A`, so check `git status` for untracked files before any release.
+- `release.py` leaves out new files unless they are `git add`-ed first or in the `add` list in `release.json`, so check `git status` for untracked files before any release.
 - Claude never commits or pushes. The user releases by running `Release.bat`.
 - Every change adds an entry under `## Unreleased` in `CHANGELOG.md`.
 - Code changes need `/security-review` before release.
